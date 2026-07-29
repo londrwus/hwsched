@@ -1,0 +1,13 @@
+# Minimal self-contained job for the live Modal smoke test (docs/09 Phase 1 exit).
+# Entrypoint lives in the hwsched package so the adapter can mount it into the image.
+# CPU, single task, tiny -> a live run costs a fraction of a cent.
+
+name: smoke-square
+entrypoint: smoke_entry:square
+workload: generic
+
+kwargs:
+  x: 7
+
+budget:
+  max_usd: 0.25

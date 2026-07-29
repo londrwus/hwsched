@@ -1,0 +1,32 @@
+{
+  "_comment": "Copy to accounts.json (git-ignored) and fill in. An account with token_id + token_secret is read LIVE from Modal (real spend / apps / billing). An account with store_path is read from a local hwsched SQLite store. Never commit real tokens.",
+  "accounts": [
+    {
+      "id": "prod",
+      "name": "Prod Signals",
+      "plan": "Starter $30",
+      "monthly_budget_usd": 30.0,
+      "color": "#f472b6",
+      "token_id": "ak-REPLACE_WITH_MODAL_TOKEN_ID",
+      "token_secret": "as-REPLACE_WITH_MODAL_TOKEN_SECRET"
+    },
+    {
+      "id": "starter",
+      "name": "Starter",
+      "plan": "Starter $30",
+      "config_path": null,
+      "store_path": ".hwsched_runs/runs.db",
+      "monthly_budget_usd": 30.0,
+      "color": "#22d3ee"
+    },
+    {
+      "id": "research",
+      "name": "Research Fund",
+      "plan": "Starter $30",
+      "config_path": "hwsched.research.toml",
+      "store_path": ".hwsched_runs/research.db",
+      "monthly_budget_usd": 30.0,
+      "color": "#a78bfa"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install (with dev tools)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      # Provider isolation: nothing outside hwsched/providers/ may import the Modal SDK.
+      # A meaningful, green static gate (docs/11 backlog B9); the runtime test in the suite
+      # carries the same invariant as a backstop.
+      - name: Provider isolation (import-linter)
+        run: lint-imports
+
+      - name: Tests
+        run: pytest -q

@@ -1,0 +1,35 @@
+# hwsched default configuration.
+# Precedence: CLI flags > JobSpec fields > this file > built-in defaults.
+# Secrets/credentials come from the environment or `modal token` -- NEVER commit them here.
+
+[general]
+provider = "modal"
+objective = "balanced"                 # balanced | min_cost | min_time | max_throughput
+
+[budget]
+monthly_usd = 30.0                     # Modal Starter credit
+reserve_usd = 3.0                      # safety buffer kept unspent
+per_job_max_usd = 5.0                  # default cap; overridable per JobSpec
+safety_multiplier = 1.2                # conservative cost padding
+allow_overage = false                  # true only if a card is attached and you accept charges
+alert_thresholds = [0.5, 0.8, 0.95]
+
+[planner]
+target_container_seconds = 60          # chunk sizing target (amortize cold start)
+min_container_seconds = 30
+max_container_seconds = 120
+use_history = true
+use_llm = false                        # Phase 3; guardrailed
+llm_provider = "deepseek"              # LLM for the guardrailed proposal stage
+llm_model = "deepseek-chat"            # cheap; or "deepseek-reasoner" for harder cases
+# DEEPSEEK_API_KEY comes from env -- NEVER commit it (see .gitignore)
+
+[modal]
+# credentials come from env / `modal token` -- NEVER commit tokens here
+# default execution is preemptible + region-agnostic = BASE rate (leave these unset)
+# region = "us-east"                   # setting a region adds a 1.5-1.75x multiplier
+# preemptible = true                   # false => 3x non-preemptible multiplier
+
+[store]
+backend = "sqlite"                     # sqlite | jsonl | modal
+path = ".hwsched_runs/runs.db"

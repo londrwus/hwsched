@@ -1,0 +1,92 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hwsched"
+version = "0.1.0"
+description = "Provider-agnostic decision + orchestration layer that right-sizes and budget-guards serverless compute for quant/research workloads (Modal first)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "hwsched" }]
+dependencies = [
+    "pydantic>=2.6",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+modal = ["modal>=0.64"]
+llm = ["openai>=1.30"]  # DeepSeek is OpenAI-API-compatible; used by the Phase 3 LLM stage
+dev = [
+    "pytest>=7.4",
+    "ruff>=0.4",
+    "mypy>=1.8",
+    "import-linter>=2.0",
+    "types-PyYAML",
+]
+
+[project.scripts]
+hwsched = "hwsched.cli.main:main"
+
+[tool.setuptools.packages.find]
+include = ["hwsched*"]
+
+[tool.pytest.ini_options]
+# Let tests import `hwsched` without an editable install.
+pythonpath = ["."]
+testpaths = ["tests"]
+# -p no:anchorpy sidesteps a broken third-party pytest plugin in some global envs
+# (it references pytest_asyncio which may be absent). Harmless if anchorpy is not installed.
+addopts = "-q -p no:anchorpy"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",   # line length handled by formatter; docs/rationale strings run long
+    "UP042",  # `str, Enum` is intentional (explicit .value usage, broad compat)
+]
+
+[tool.mypy]
+python_version = "3.11"
+warn_unused_ignores = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+
+# --- Provider isolation: nothing outside hwsched/providers/ may import the Modal SDK. ---
+# Enforced in CI via import-linter (`lint-imports`) AND by tests/test_provider_isolation.py
+# so the invariant holds even when import-linter isn't installed.
+#
+# `include_external_packages` makes import-linter analyze the external `modal` package (it
+# is off by default). `allow_indirect_imports` restricts the forbidden check to DIRECT
+# imports: the core never `import modal` itself, but `api`/`scheduler`/`cli` do reach the
+# Modal adapter through the deliberately lazy, function-level `get_provider` -> providers
+# .modal -> modal chain (loaded only when the modal provider is actually used). Counting
+# that transitive/function-level chain would flag the intended design; direct-only matches
+# exactly what the runtime AST guard enforces -- "no module outside providers/ writes
+# `import modal`".
+[tool.importlinter]
+root_package = "hwsched"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Core is provider-agnostic (no direct modal SDK import outside providers/)"
+type = "forbidden"
+allow_indirect_imports = "true"
+source_modules = [
+    "hwsched.spec",
+    "hwsched.profiler",
+    "hwsched.planner",
+    "hwsched.cost",
+    "hwsched.budget",
+    "hwsched.scheduler",
+    "hwsched.store",
+    "hwsched.cli",
+    "hwsched.config",
+    "hwsched.api",
+]
+forbidden_modules = ["modal"]

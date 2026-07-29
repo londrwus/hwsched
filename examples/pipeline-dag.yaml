@@ -1,0 +1,42 @@
+# Example: a multi-stage research pipeline (Phase 4 / DAG).
+# Each stage is its own JobSpec with its OWN resource plan -> right hardware per stage:
+#   fetch (tiny CPU) -> features (big-mem CPU) -> sweep (many CPU workers) -> report (tiny CPU).
+# The whole-DAG cost is estimated and budget-guarded BEFORE anything runs.
+
+name: daily-strategy-research
+schedule: "0 6 * * *"                      # optional: run the whole pipeline every morning (UTC)
+budget:
+  max_usd: 3.00                            # cap for the entire DAG run
+
+jobs:
+  - name: fetch_data
+    entrypoint: data.fetch:pull
+    workload: etl
+    data: { size_gb: 5.0, locality: upload }
+    outputs: { raw: volume://pipeline/raw }
+
+  - name: build_features
+    entrypoint: features.build:make
+    workload: feature_eng
+    framework: polars
+    depends_on: [fetch_data]
+    data: { size_gb: 5.0, locality: volume }
+    outputs: { features: volume://pipeline/features }
+
+  - name: backtest_sweep
+    entrypoint: strategies.sma:run
+    workload: param_sweep
+    framework: vectorbt
+    depends_on: [build_features]
+    params:
+      fast: [5, 10, 20]
+      slow: [50, 100, 200]
+    data: { size_gb: 3.0, locality: volume }
+    outputs: { results: volume://pipeline/results }
+
+  - name: aggregate_report
+    entrypoint: reports.summary:build
+    workload: generic
+    depends_on: [backtest_sweep]
+    on_failure: fail_fast
+    outputs: { report: volume://pipeline/report }

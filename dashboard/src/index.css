@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/*
+  hwsched dashboard theme — "industrial: concrete x safety orange".
+  These tokens mirror the Paper design system 1:1 (see the design file).
+  In Tailwind v4, --color-* names here generate utilities like
+  `bg-surface`, `text-ink`, `border-hair`, `bg-primary-weak`, etc.
+*/
+@theme {
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* neutrals */
+  --color-bg: #eaeae7;
+  --color-surface: #ffffff;
+  --color-surface-2: #f5f5f2;
+  --color-ink: #1b1a17;
+  --color-muted: #6e6c64;
+  --color-faint: #9a978d;
+  --color-hair: #e4e3dd;
+
+  /* primary — safety orange */
+  --color-primary: #e4531c;
+  --color-primary-weak: #fbe7dd;
+
+  /* semantic (same industrial scene) */
+  --color-success: #2e7d57;
+  --color-success-weak: #e1efe7;
+  --color-danger: #c13b2e;
+  --color-danger-weak: #f6e2df;
+  --color-warning: #d98a15;
+  --color-warning-weak: #f7ecd6;
+  --color-steel: #7c8695;
+  --color-steel-weak: #eaecef;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-hair);
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    margin: 0;
+    background-color: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv05", "ss01";
+  }
+  /* Tabular, aligned numbers everywhere we show machine values. */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Thin, unobtrusive scrollbars that suit the dense industrial look. */
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-hair) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background: var(--color-hair);
+    border-radius: 999px;
+  }
+}

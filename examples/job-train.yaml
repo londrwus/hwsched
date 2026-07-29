@@ -1,0 +1,34 @@
+# Example: train a small deep model on market/order-book features.
+# Expected plan: GPU, smallest card that fits (T4/L4 -> A10 if needed), single container,
+# bf16 to fit a cheaper GPU. Demonstrates the GPU-selection ladder + budget clamp.
+
+name: orderbook-transformer-finetune
+entrypoint: models.ob_transformer:train  # def train(config) -> checkpoint
+workload: ml_train_dnn
+framework: pytorch
+precision: bf16                           # halves memory => cheaper GPU may fit
+
+args:
+  epochs: 5
+  batch_size: 256
+  seq_len: 128
+
+data:
+  size_gb: 8.0
+  source: volume://features/ob_l2
+  locality: volume
+
+objective: balanced
+deadline: 3h
+budget:
+  max_usd: 6.00
+
+# Optional override examples (leave unset to let the planner choose):
+# resources:
+#   device: gpu
+#   gpu_type: [L4, A10, A100-40GB]        # ordered fallbacks if preferred is unavailable
+#   gpu_count: 1
+
+retries: 1                                # deterministic training => don't over-retry
+timeout: 2h                              # override the 300s default for long training
+preemptible: true                        # cheaper; entrypoint should checkpoint to resume

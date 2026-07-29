@@ -1,0 +1,11 @@
+# Dashboard backend runtime deps. pydantic is already a hwsched dependency; it is
+# listed here so this backend can be installed standalone into its own venv.
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+# hwsched itself is imported from the repo root via a sys.path bootstrap (see app.py);
+# it is not pip-installed here. Its own deps (pydantic, pyyaml, ...) come from the repo.
+pyyaml>=6.0
+# Live Modal integration (dashboard/backend/modal_live.py) reads real spend/apps/billing
+# straight from Modal's control plane. Read-only; the only place the SDK is imported.
+modal>=1.5

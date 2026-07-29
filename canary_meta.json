@@ -1,0 +1,26 @@
+{
+ "state": "JobState.succeeded",
+ "wall_s": 25.319489002227783,
+ "n_chunks": 2,
+ "est": {
+  "low": 0.0020829627,
+  "expected": 0.00221004,
+  "high": 0.0028178009999999996,
+  "breakdown": {
+   "gpu": 0.0,
+   "cpu": 0.001572,
+   "mem": 0.0005327999999999999,
+   "overhead": 0.00010523999999999999
+  },
+  "duration_s": 63.0,
+  "currency": "usd",
+  "assumptions": [
+   "per-task runtime ~60s x 2 tasks in 2 container(s)",
+   "cold start 3s x 2 = 6s overhead",
+   "provider multiplier 1x (preemptible=True, region=none)",
+   "safety multiplier 1.2x as a floor on high"
+  ],
+  "from_history": false
+ },
+ "run_id": "3897c3e04621491daf865a8364c13652"
+}

@@ -1,0 +1,10 @@
+# Local, machine-specific account wiring (points at real stores). Commit
+# accounts.example.json instead.
+accounts.json
+
+# Local virtualenv for the backend.
+.venv/
+
+# Python caches
+__pycache__/
+*.pyc

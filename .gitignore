@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.python-version
+
+# Tooling
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Secrets & local config (never commit credentials or budgets with tokens)
+.env
+.env.*
+*.secret
+hwsched.local.toml
+.hwsched/
+
+# Local dev-server logs
+.run-logs/
+
+# PATH additions written by a rootless install-ubuntu.sh (machine-specific paths)
+.hwsched-env.sh
+
+# Local run store / telemetry (may contain proprietary strategy metadata)
+.hwsched_runs/
+runs.db
+*.sqlite
+*.sqlite3
+
+# Data & artifacts
+data/
+artifacts/
+*.parquet
+*.feather
+*.h5
+*.pkl
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

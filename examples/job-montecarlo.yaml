@@ -1,0 +1,25 @@
+# Example: Monte Carlo VaR simulation.
+# Expected plan: CPU, embarrassingly parallel across path-batches, tiny per-worker
+# memory, preemptible, pennies. Shows fan-out sizing driven by n_tasks + objective.
+
+name: portfolio-var-montecarlo
+entrypoint: risk.var_mc:simulate          # def simulate(seed, n_paths) -> pnl_samples
+workload: monte_carlo
+framework: numpy
+
+# No enumerable grid: declare the shape and let the planner shard it.
+n_tasks: 20                               # 20 worker-batches...
+args:
+  n_paths: 50000                          # ...each simulating 50k paths (=> 1M total)
+  horizon_days: 10
+  portfolio: current
+
+data:
+  size_gb: 0.1                            # just positions + covariance
+  locality: volume
+
+objective: max_throughput                 # cheapest total compute; latency not critical
+budget:
+  max_usd: 0.50
+
+retries: 3                                # cheap tasks; transient failures just retry

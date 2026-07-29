@@ -1,0 +1,10 @@
+# Shell scripts must keep LF endings even when checked out on Windows: bash on
+# Linux fails on CRLF with errors like `$'\r': command not found`, and run.sh /
+# install-ubuntu.sh are edited on Windows but executed on Ubuntu.
+*.sh text eol=lf
+
+# Same reasoning for anything else consumed by a POSIX toolchain.
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.toml  text eol=lf
+Dockerfile text eol=lf

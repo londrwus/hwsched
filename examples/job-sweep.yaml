@@ -1,0 +1,27 @@
+# Example: embarrassingly-parallel parameter sweep of a backtest.
+# Expected plan: CPU (no GPU framework), many cheap workers via .map, chunked to
+# amortize cold start, preemptible, ~cents. This is the canonical Phase-1 demo.
+
+name: sma-crossover-sweep
+entrypoint: strategies.sma:run          # def run(fast, slow, symbol) -> metrics
+workload: param_sweep
+framework: vectorbt                     # sharpens the CPU + memory heuristic
+
+params:                                  # Cartesian product => 3 * 3 * 2 = 18 tasks
+  fast: [5, 10, 20]
+  slow: [50, 100, 200]
+  symbol: [BTCUSDT, ETHUSDT]
+
+data:
+  size_gb: 2.0
+  source: volume://market-data/ohlcv     # co-located => no upload overhead
+  locality: volume
+
+objective: balanced
+deadline: 1h
+budget:
+  max_usd: 1.00                          # hard per-job cap; guard refuses/downgrades above this
+
+retries: 2
+# resources: {}                          # left unset => planner decides (CPU workers here)
+# chunk_size / max_parallel              # left unset => planner sizes fan-out to caps + budget
