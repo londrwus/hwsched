@@ -39,6 +39,15 @@ _TRANSIENT_MARKERS = (
     "503", "502", "504", "broken pipe", "eof occurred", "read timed out",
 )
 
+# Account-level failures (checked FIRST): the workspace itself refuses work. Retrying on
+# the same account fails identically and some providers disable the workspace after
+# repeated over-limit launches (field: two accounts disabled). -> ErrorClass.budget,
+# never retried; switch accounts (providers/accounts.py) or stop.
+_ACCOUNT_MARKERS = (
+    "spend limit", "workspace disabled", "workspace is disabled", "exceeded its",
+    "payment required", "billing limit", "insufficient credit", "402",
+)
+
 # Classes that retry up to the JobSpec.retries budget (OOM has its own ladder).
 RETRYABLE_TRANSIENT = frozenset(
     {ErrorClass.transient, ErrorClass.timeout, ErrorClass.capacity, ErrorClass.preemption}
@@ -61,6 +70,8 @@ def classify_failure(
     text = (message or "").lower()
     if not text:
         return ErrorClass.deterministic
+    if any(m in text for m in _ACCOUNT_MARKERS):
+        return ErrorClass.budget
     if any(m in text for m in _OOM_MARKERS):
         return ErrorClass.oom
     if any(m in text for m in _TIMEOUT_MARKERS):

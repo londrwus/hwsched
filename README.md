@@ -9,7 +9,7 @@ You say *what* to run. It decides *what hardware*, *what it costs*, and *when* �
 
 </div>
 
-<p align="center"><a href="https://modal.com"><img src="https://img.shields.io/badge/built%20for-Modal-7B3FE4?style=flat-square" alt="Built for Modal"></a> <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" alt="Python 3.11+"></a> <img src="https://img.shields.io/badge/tests-397%20passing-2ea44f?style=flat-square" alt="397 tests passing"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black?style=flat-square" alt="MIT license"></a></p>
+<p align="center"><a href="https://modal.com"><img src="https://img.shields.io/badge/built%20for-Modal-7B3FE4?style=flat-square" alt="Built for Modal"></a> <a href="https://www.python.org"><img src="https://img.shields.io/badge/python-3.11%2B-3776AB?style=flat-square" alt="Python 3.11+"></a> <img src="https://img.shields.io/badge/tests-427%20passing-2ea44f?style=flat-square" alt="427 tests passing"> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black?style=flat-square" alt="MIT license"></a></p>
 
 ![hwsched dashboard — overview](docs/images/dashboard-overview.png)
 
@@ -145,6 +145,26 @@ The dashboard is **read-only**. It never launches, stops, or modifies anything i
 
 ---
 
+### 6 · Guards from the field
+
+Every rule here cost real money or a stalled run in a month of heavy Modal fan-out (millions of
+short CPU tasks, 100 containers, several prepaid accounts). Each one is now code, with the numbers
+in [docs/12-field-lessons.md](docs/12-field-lessons.md):
+
+| Guard | Why |
+|-------|-----|
+| CPU pinned `cpu=(n, n)` by default | unpinned containers burst and bill the burst: real spend ran ~3-4x the estimate |
+| `hwsched budget --live`: `used = max(ledger, bill)`, read now, timestamped, loud when unreadable | a cached card said $86 left when $6.64 was |
+| Stall guard: deadline, re-attach on drop, cancel + re-spawn, silent-stream watchdog | each unguarded hang stalled a run for 26-35 min |
+| Fair-share container leases (`hwsched share`) | one big job took all 100 containers; the others queued behind it |
+| Priority reserve, raise-only lane/program caps, measured per-unit reservations, pacing | exploration drained the account before the runs that decided anything |
+| Content-versioned deployed service + content-addressed volume + tarball bundling | 60-70 s overhead per batch; 2,931 small uploads took 175-420 s, now ~40 s |
+| Content-keyed result cache | identical tasks run once, ever |
+| Account pool with failover; account errors never retried | dead accounts, and a shared config that fell back to someone else's profile |
+| `hwsched doctor --url` | one egress line ran at 0.3 MB/s and left containers ~96% idle |
+
+---
+
 ## Built for Modal. Runs fine on your laptop.
 
 |                                 | **Modal** | **Local** |
@@ -224,7 +244,7 @@ and fill in your Modal tokens. That file is git-ignored — credentials never en
 ## Status
 
 Working end to end and **verified against live Modal**: planning, budget guard, queueing, retries,
-cron schedules, pipelines, and the dashboard. 397 tests passing.
+cron schedules, pipelines, and the dashboard. 427 tests passing.
 
 Deeper design notes live in [`docs/`](docs/) — start with
 [the overview](docs/00-overview.md) or [the architecture](docs/01-architecture.md).

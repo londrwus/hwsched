@@ -15,9 +15,13 @@ never quote them from memory.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
+import os
+import time
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Any
 
 from hwsched.config import HwschedConfig
@@ -26,6 +30,7 @@ from hwsched.cost import estimate_cost
 from hwsched.failure import classify_failure
 from hwsched.providers.base import ProviderJob
 from hwsched.providers.checks import validate_plan
+from hwsched.providers.remote import is_connection_drop
 from hwsched.spec import (
     Capabilities,
     CostEstimate,
@@ -212,7 +217,14 @@ class ModalProvider:
         """
         cfg: dict[str, Any] = {
             "gpu": self._gpu_arg(plan),
-            "cpu": plan.cpu_cores,
+            # Pinned request == limit (cpu=(n, n)) by default. A bare float is only a
+            # REQUEST: containers may burst to many more cores and Modal bills the burst,
+            # so real spend ran ~3-4x the estimate in the field (docs/12 L1).
+            "cpu": (
+                [plan.cpu_cores, plan.cpu_cores]
+                if self._config.modal.pin_cpu
+                else plan.cpu_cores
+            ),
             "memory": plan.memory_mib,
             "timeout": plan.timeout_s,
             "retries": plan.retries,
@@ -269,6 +281,9 @@ class ModalProvider:
         kwargs.pop(_ENTRYPOINT_KEY, None)
         kwargs.pop("preemptible", None)
         kwargs.pop("pip", None)  # not an @app.function kwarg; applied to the image in submit()
+        cpu = kwargs.get("cpu")
+        if isinstance(cpu, list | tuple):  # JSON round-trips the pinned tuple as a list
+            kwargs["cpu"] = (float(cpu[0]), float(cpu[1]))
 
         image = kwargs.get("image")
         kwargs["image"] = modal.Image.from_registry(image) if isinstance(image, str) else None
@@ -355,8 +370,22 @@ class ModalProvider:
 
         # ``serialized=True`` because ``_runner`` is defined here (a closure, not a global);
         # Modal serializes it by value instead of importing it by module path.
-        runner = app.function(serialized=True, **fn_kwargs)(_runner)
         chunks = pjob.chunks or [pjob.task_inputs]
+        lease_file = None
+        if self._config.modal.fair_share:
+            # Size the fan-out to this job's max-min fair share of the workspace cap
+            # (docs/12 L3); the lease is released in cleanup() once the run is terminal.
+            from hwsched.scheduler.share import ShareBoard  # noqa: PLC0415 - lazy, avoids a cycle
+
+            board = ShareBoard(
+                workspace=os.environ.get("MODAL_PROFILE", "default"),
+                root=Path(self._config.store.path).parent / "leases",
+                cap=self._caps.max_container_concurrency,
+            )
+            lease_file = board.acquire(pjob.spec_name, want=len(chunks))
+            width = board.share(want=len(chunks))
+            fn_kwargs["max_containers"] = min(int(fn_kwargs.get("max_containers") or width), width)
+        runner = app.function(serialized=True, **fn_kwargs)(_runner)
 
         # Deploy so the FunctionCall handles outlive this process (docs/08 E4), then
         # spawn one durable call per chunk regardless of fanout_api. The app id is kept so
@@ -373,6 +402,13 @@ class ModalProvider:
             # Per-chunk task counts, so results() can pad a failed chunk with the right
             # number of None placeholders and keep the returned list index-aligned (D5).
             "chunk_lens": [len(chunk) for chunk in chunks],
+            # Stall guard (docs/12 L4): a call still not back this long after submit is
+            # cancelled and reported as a timeout, so the retry ladder re-runs it instead
+            # of the run hanging on a call Modal never finishes.
+            "submitted_at": time.time(),
+            "lease": str(lease_file) if lease_file else None,
+            "stall_after_s": float(pjob.plan.timeout_s) * max(1, pjob.waves)
+            + float(self._config.modal.stall_grace_s),
         })
         return Handle(
             id=pjob.spec_name,
@@ -391,14 +427,33 @@ class ModalProvider:
         completed = 0
         failed = 0
         errors: list[str] = []
+        stall_after = float(ref.get("stall_after_s") or 0.0)
+        submitted_at = ref.get("submitted_at")
+        stalled = (
+            stall_after > 0
+            and submitted_at is not None
+            and time.time() - float(submitted_at) > stall_after
+        )
         for call_id in call_ids:
             try:
                 fc = modal.functions.FunctionCall.from_id(call_id)
                 fc.get(timeout=0)  # non-blocking poll
                 completed += 1
             except TimeoutError:
+                if stalled:  # running far past its own timeout: cancel, report as timeout
+                    with contextlib.suppress(Exception):  # best effort
+                        fc.cancel()
+                    failed += 1
+                    errors.append(
+                        f"timed out: call {call_id} not back after {stall_after:.0f}s "
+                        "(stalled; cancelled)"
+                    )
                 continue  # still running
-            except Exception as exc:  # noqa: BLE001 - any terminal error counts as a failed task
+            except Exception as exc:  # noqa: BLE001
+                if is_connection_drop(exc):
+                    # A dropped client connection is NOT a task failure: the call keeps
+                    # running on Modal; re-attach on the next poll (docs/12 L4).
+                    continue
                 failed += 1
                 errors.append(str(exc))  # kept so collect_telemetry can classify the failure
         settled = completed + failed
@@ -449,6 +504,8 @@ class ModalProvider:
         import subprocess  # noqa: PLC0415
 
         ref = _decode_ref(handle.native_ref)
+        if ref.get("lease"):  # release the fair-share lease first (never leak a share)
+            Path(str(ref["lease"])).unlink(missing_ok=True)
         identifier = ref.get("app_id") or ref.get("app")
         exe = shutil.which("modal")
         if not identifier or exe is None:
@@ -479,7 +536,9 @@ class ModalProvider:
         for i, call_id in enumerate(call_ids):
             clen = chunk_lens[i] if i < len(chunk_lens) else 1
             try:
-                chunk_out = modal.functions.FunctionCall.from_id(call_id).get()
+                chunk_out = modal.functions.FunctionCall.from_id(call_id).get(
+                    timeout=float(self._config.modal.results_timeout_s)
+                )
             except Exception:  # noqa: BLE001 - a failed chunk: pad, never raise (best-effort)
                 out.extend([None] * max(1, clen))
                 continue
@@ -523,6 +582,33 @@ class ModalProvider:
             gpu_util=None,  # not exposed synchronously by the Modal SDK
             actual_cost_usd=None,  # reconciled from billed usage later (docs/08 B2)
         )
+
+
+    # ------------------------------------------------------------------ #
+    # Live bill (docs/12 L2): the provider's own number, never the ledger alone.
+    # ------------------------------------------------------------------ #
+    def billed_usd(self, start_day: str, end_day: str | None = None) -> float:
+        """Modal's own bill (USD) from ``start_day`` (YYYY-MM-DD, inclusive) to
+        ``end_day`` (exclusive; default now) via ``modal billing report --json``.
+
+        Raises on ANY failure: callers (``hwsched.budget.billing.BillReader``) must turn
+        an unreadable bill into a loud fallback, never into a silent $0."""
+        import shutil  # noqa: PLC0415 - live path only
+        import subprocess  # noqa: PLC0415
+
+        exe = shutil.which("modal")
+        if exe is None:
+            raise RuntimeError("modal CLI not found on PATH (pip install modal)")
+        args = [exe, "billing", "report", "--start", start_day]
+        if end_day:
+            args += ["--end", end_day]
+        proc = subprocess.run(
+            [*args, "--json"], capture_output=True, text=True, timeout=60, check=False
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"modal billing report failed: {proc.stderr.strip()[:300]}")
+        rows = json.loads(proc.stdout or "[]")
+        return float(sum(float(r.get("cost", 0) or 0) for r in rows))
 
 
 # ---------------------------------------------------------------------- #

@@ -88,5 +88,6 @@ source_modules = [
     "hwsched.cli",
     "hwsched.config",
     "hwsched.api",
+    "hwsched.doctor",
 ]
 forbidden_modules = ["modal"]

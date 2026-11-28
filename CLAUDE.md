@@ -8,6 +8,14 @@ before writing code.
 
 ## Project state
 
+- **Field-lessons layer landed (2026-11-28)** — [docs/12-field-lessons.md](docs/12-field-lessons.md):
+  CPU pinned `cpu=(n, n)` by default; stall guard + connection-drop handling in `ModalProvider`;
+  `providers/remote.py` call guards; live-bill reconciliation (`budget/billing.py`, `budget --live`);
+  budget policies (`budget/policy.py`); fair-share leases (`scheduler/share.py`, `share`);
+  content-versioned services + volume bundling; account pool + failover; result cache; per-job
+  attribution; `doctor`. Account-level errors classify as `budget` (never retried). **427 tests
+  (incl. dashboard) pass; ruff + import-linter clean.** Keep these invariants when you change the
+  adapter: never emit an unpinned `cpu`, and never let a connection drop count as a task failure.
 - **Phase 0 + Phase 1 implemented, Phase 2 in progress** (see [docs/09-roadmap.md](docs/09-roadmap.md)).
   The `hwsched` package has the full vertical slice: `JobSpec`/`ResourcePlan`/`Signals` pydantic models,
   rule-based **planner** (incl. Stage-2 history refinement), static-introspection **profiler**, **cost**

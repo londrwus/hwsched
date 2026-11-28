@@ -27,6 +27,9 @@ credentials to run and is verification, not code. Per-item status:
 | B7 Modal deployed-app cleanup | **done (code); live verify pending** | `Provider.cleanup` hook fired from `runner._finalize`, `ModalProvider.cleanup` via `modal app stop`; `tests/test_cleanup.py` |
 | B8 live Modal fan-out test | **todo** | needs creds; see below |
 | B9 import-linter isolation | **done** | `include_external_packages` + `allow_indirect_imports` in pyproject, `.github/workflows/ci.yml`; `tests/test_import_linter.py` |
+| B10 field-lessons layer (docs/12) | **done (code); live verify pending** | `providers/{remote,service,volume_sync,accounts}.py`, `budget/{billing,policy}.py`, `scheduler/share.py`, `store/result_cache.py`, `cost/attribution.py`, `doctor.py`; `tests/test_field_*.py` |
+| B11 wire policies into the guard/dispatcher | **todo** | see below |
+| B12 live verify of the field layer | **todo** | needs creds; see below |
 
 ---
 
@@ -173,3 +176,31 @@ removed with a note.
 ### Bigger backlog
 Longer-horizon ideas (multi-provider cost arbitrage, result caching, checkpointing, `--local` runner,
 TUI/dashboard, agent tool interface, reproduce-run) live in **[09-roadmap.md](09-roadmap.md) Phase 5+**.
+
+
+---
+
+## B11 — Wire the field policies into the guard and dispatcher  ·  medium
+**Why:** `budget/policy.py` and `budget/billing.py` are tested library code, but `BudgetGuard`
+and the `Dispatcher` do not call them yet. Today only `hwsched budget --live` uses the bill.
+
+**What to add:**
+- `runner`/`dispatcher`: build the `LedgerState` through `billing.reconcile` when the provider
+  has `billed_usd` (cache the reader per process; fall back loudly).
+- Priority reserve: a `JobSpec.priority` at or above `[budget] reserve_priority` may spend
+  `reserve_usd`; other jobs are refused by `check_reserve`. Optionally size `reserve_usd` with
+  `priority_reserve` from the run history.
+- `LaneCaps` keyed by a new `JobSpec.lane` tag, with `[budget] caps_override_path`.
+- Settle at the actual or billed cost, never at the padded estimate (L5).
+- `Dispatcher` sizes fan-out with `ShareBoard` when `modal.fair_share` is on.
+
+**Done when:** a job below the reserve priority is refused when it would eat into the reserve; a
+raise in the override file reaches a running dispatcher on its next tick; tests cover both.
+
+## B12 — Live verify of the field layer  ·  small  ·  needs creds
+- `hwsched budget --live` against a real workspace: compare with the Modal dashboard.
+- A job with `timeout_s=30` whose function sleeps past it: the stall guard cancels it and the
+  ladder re-runs it. Check that no call is left running (`modal app list`).
+- Two `hwsched run`s at once with `fair_share = true`: `hwsched share` shows two leases, and
+  `max_containers` adds up to the cap or less.
+- `push_bundle_modal` with 300 small files: one call, all files present after `vol.commit()`.

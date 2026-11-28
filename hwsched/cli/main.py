@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from pathlib import Path
 from typing import Any
 
 from hwsched.config import load_config
@@ -231,10 +233,33 @@ def cmd_budget(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     store = open_store(cfg)
     ledger = store.ledger_state()
+    rec = None
+    if getattr(args, "live", False):
+        # Money truth comes from the bill, read NOW (docs/12 L2): used = max(ledger, bill).
+        from hwsched.budget.billing import BillReader, reconcile
+        from hwsched.providers import get_provider
+
+        provider = get_provider(args.provider or cfg.general.provider, cfg)
+        fetch = getattr(provider, "billed_usd", None)
+        if fetch is None:
+            print(f"provider {provider.name!r} has no live bill; showing the ledger only")
+        else:
+            account = os.environ.get("MODAL_PROFILE", "default")
+            reader = BillReader(fetch, account=account,
+                                cache_path=Path(cfg.store.path).parent / "bill_cache.json")
+            rec = reconcile(ledger, reader.since(f"{ledger.window}-01"))
+            ledger = rec.ledger
     if args.json:
-        print(json.dumps(ledger.model_dump(mode="json"), indent=2))
+        data = ledger.model_dump(mode="json")
+        if rec is not None:
+            data["live"] = {"billed": rec.billed, "ledger_spent": rec.ledger_spent,
+                            "used": rec.used, "source": rec.source, "read_at": rec.at}
+        print(json.dumps(data, indent=2))
         return EXIT_OK
     print(f"window:     {ledger.window}")
+    if rec is not None:
+        for line in rec.lines():
+            print(line)
     print(f"budget:     ${ledger.monthly_budget_usd:.2f}/month  (reserve ${ledger.reserve_usd:.2f})")
     print(f"spent:      ${ledger.spent_this_month:.4f}")
     print(f"committed:  ${ledger.committed:.4f}  (in-flight estimates)")
@@ -249,6 +274,30 @@ def cmd_budget(args: argparse.Namespace) -> int:
     ):
         print(f"  {alert.message}")
     return EXIT_OK
+
+
+def cmd_share(args: argparse.Namespace) -> int:
+    from hwsched.scheduler.share import ShareBoard
+
+    cfg = load_config(args.config)
+    board = ShareBoard(
+        workspace=args.workspace or os.environ.get("MODAL_PROFILE", "default"),
+        root=Path(cfg.store.path).parent / "leases",
+        cap=args.cap,
+    )
+    for line in board.status_lines():
+        print(line)
+    return EXIT_OK
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    from hwsched.doctor import run_checks
+
+    cfg = load_config(args.config)
+    checks = run_checks(cfg, url=args.url)
+    for c in checks:
+        print(c.line())
+    return EXIT_PROVIDER if any(c.status == "FAIL" for c in checks) else EXIT_OK
 
 
 def cmd_runs(args: argparse.Namespace) -> int:
@@ -521,7 +570,21 @@ def build_parser() -> argparse.ArgumentParser:
     rn.set_defaults(func=cmd_run)
 
     bg = sub.add_parser("budget", parents=[parent], help="spent / committed / remaining")
+    bg.add_argument("--live", action="store_true",
+                    help="read the provider's own bill now; used = max(ledger, bill)")
     bg.set_defaults(func=cmd_budget)
+
+    sh = sub.add_parser("share", parents=[parent],
+                        help="fair-share container leases of concurrent jobs")
+    sh.add_argument("--workspace", default=None, help="workspace/profile (default MODAL_PROFILE)")
+    sh.add_argument("--cap", type=int, default=None, help="workspace container cap (default 100)")
+    sh.set_defaults(func=cmd_share)
+
+    dr = sub.add_parser("doctor", parents=[parent],
+                        help="check SDK, CLI, cpu pinning, stall guard, egress line speed")
+    dr.add_argument("--url", default=None,
+                    help="measure download throughput of this URL (~5 MB) through the egress line")
+    dr.set_defaults(func=cmd_doctor)
 
     ru = sub.add_parser("runs", parents=[parent], help="recent RunRecords")
     ru.add_argument("--last", type=int, default=20)

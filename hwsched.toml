@@ -29,6 +29,10 @@ llm_model = "deepseek-chat"            # cheap; or "deepseek-reasoner" for harde
 # default execution is preemptible + region-agnostic = BASE rate (leave these unset)
 # region = "us-east"                   # setting a region adds a 1.5-1.75x multiplier
 # preemptible = true                   # false => 3x non-preemptible multiplier
+pin_cpu = true                         # cpu=(n, n): request == limit (unpinned bursts are billed)
+stall_grace_s = 300                    # cancel + retry a call this long past timeout_s x waves
+results_timeout_s = 300                # bound on fetching one chunk's result
+fair_share = false                     # size fan-out to this job's share of the container cap
 
 [store]
 backend = "sqlite"                     # sqlite | jsonl | modal

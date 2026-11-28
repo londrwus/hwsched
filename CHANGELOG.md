@@ -4,6 +4,38 @@ All notable changes to `hwsched`. Newest first.
 
 ## Unreleased
 
+### Added — field-tested guards from a month of heavy Modal fan-out ([docs/12](docs/12-field-lessons.md))
+
+- **CPU pinning** (`[modal] pin_cpu = true`, default): `@app.function(cpu=(n, n))`. A bare
+  float is only a request; containers burst and Modal bills the burst (~3-4x the estimate).
+- **Stall guard in `ModalProvider`**: `status()` no longer counts a dropped client connection
+  as a failed task. A call still running `timeout_s x waves + stall_grace_s` after submit is
+  cancelled and reported as a timeout, so the retry ladder re-runs it. `results()` is bounded by
+  `results_timeout_s`.
+- **`hwsched/providers/remote.py`**: `wait_call` (poll slices, re-attach on drop),
+  `guarded_call` (cancel + re-spawn a stalled deterministic call), `bounded_spawn` (width-capped
+  fan-out that cancels stragglers), `guard_stream` (silent-stream watchdog), `run_isolated`
+  (fresh-process retries with a hard timeout).
+- **Live bill** (`hwsched/budget/billing.py`, `ModalProvider.billed_usd`, `hwsched budget
+  --live`): `used = max(ledger, bill)`, TTL-cached, timestamped, and loud when unreadable (never a
+  silent $0).
+- **Budget policies** (`hwsched/budget/policy.py`): priority reserve, raise-only lane/program
+  caps re-read at every check, measured per-unit reservations, pacing, burn rate and runway,
+  bill/estimate ratio, one warning per limit per day.
+- **Fair-share leases** (`hwsched/scheduler/share.py`, `hwsched share`, `[modal] fair_share`):
+  max-min water-filling of the workspace container cap across the jobs that are running.
+- **Deployed services** (`hwsched/providers/service.py`): content versioning, a lock-guarded
+  redeploy, side apps per checkout. **Volume sync** (`providers/volume_sync.py`):
+  content-addressed names, and one gzip tarball call for many small files.
+- **Account pool** (`providers/accounts.py`): an ordered list of our accounts, exhaustion
+  detection, failover, and a runway alert. Account-level errors (spend limit, disabled workspace,
+  402) now classify as `ErrorClass.budget` and are never retried.
+- **Per-job attribution** (`cost/attribution.py`) of container-seconds on a shared deployment.
+  **Result cache** (`store/result_cache.py`): content-keyed, so identical tasks run once.
+- **`hwsched doctor [--url]`**: checks the SDK and CLI, CPU pinning, the stall guard, egress and
+  line throughput.
+- 30 new tests (`tests/test_field_*.py`), including mock stalls.
+
 ### Fixed — the dashboard stopped losing finished jobs, spend and history
 
 After running jobs, only *current jobs* updated: history stayed empty, spend and the

@@ -68,6 +68,17 @@ class ModalConfig(BaseModel):
     preemptible: bool | None = None
     reserved_gpu: int = 0  # headroom for out-of-band Modal usage (docs/06 §2)
     reserved_containers: int = 0
+    # Pin cpu=(n, n) (request == limit). Unpinned containers burst and bill the burst
+    # (field: real spend ~3-4x the estimate). Turn off only if you WANT bursting.
+    pin_cpu: bool = True
+    # A call still not back after timeout_s x waves + this grace is cancelled and
+    # reported as a timeout (retried by the ladder) instead of hanging the run.
+    stall_grace_s: float = 300.0
+    # Upper bound for fetching one chunk's result once the run is terminal.
+    results_timeout_s: float = 300.0
+    # Size fan-out to this process's fair share of the workspace container cap when
+    # several hwsched/other clients play at once (hwsched/scheduler/share.py).
+    fair_share: bool = False
 
 
 class StoreConfig(BaseModel):

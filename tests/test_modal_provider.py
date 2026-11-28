@@ -117,7 +117,7 @@ def test_translate_cpu_sweep_maps_and_chunks(provider):
     assert pjob.waves == 1  # 6 chunks <= 6 workers
     cfg = pjob.native_config
     assert cfg["gpu"] is None  # CPU job omits the GPU
-    assert cfg["cpu"] == 2.0
+    assert cfg["cpu"] == [2.0, 2.0]  # pinned request == limit (docs/12 L1)
     assert cfg["memory"] == 4096
     assert cfg["timeout"] == 600
 
